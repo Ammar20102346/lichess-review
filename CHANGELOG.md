@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.9
+
+- Simplified the Brilliant heuristic so it still requires a real sacrifice without being nearly impossible:
+  - removed the best-versus-second `0.20`-pawn gap requirement, safe-alternative veto, win-chance sub-gate, and separate capture-only material corroboration search;
+  - removed the already-completely-winning cutoff;
+  - Brilliant now qualifies when the move loses at most `0.50` pawns, leaves a position not worse than `-1.00` pawns, and leaves the opponent a legal piece capture whose exchange gain exceeds the mover's immediate material gain by at least one pawn;
+  - non-best near-optimal moves, close engine alternatives, poisoned-piece offers, and sacrifices in already-winning positions can now qualify.
+- Added regression tests for the simplified rule, including the `Nxe5` opening sacrifice and the `Re1-d1` poisoned-bishop endgame offer.
+
+
 ## 0.2.8
 
 - Reworked the Brilliant heuristic toward Chess.com/Mute v3-style offer rules:

@@ -798,40 +798,61 @@ test('brilliant allows pawn moves and quiet moves that offer another piece', () 
   assert.equal(quietOffer.classification, 'brilliant');
 });
 
-test('brilliant requires a 0.20 pawn best-move gap unless it gives mate', () => {
+test('brilliant allows close engine alternatives and non-best near-optimal moves', () => {
   const fen = '6k1/6p1/8/8/4N3/8/8/6K1 w - - 0 1';
-  const childFen = childFenFor(fen, 'e4f6');
 
-  const belowGap = classifyFixture({
+  const closeGap = classifyFixture({
     parentPvs: [
-      { moves: ['e4f6'], cp: 19 },
+      { moves: ['e4f6'], cp: 10 },
       { moves: ['g1f1'], cp: 0 }
     ],
     playedMove: 'e4f6',
-    childScore: { cp: 19 },
+    childScore: { cp: 10 },
     parentFen: fen,
-    childFen,
+    childFen: childFenFor(fen, 'e4f6'),
     parentPly: 0
   });
 
-  const atGap = classifyFixture({
+  const nonBestFen =
+    'r1bqk1nr/pppp1ppp/2n5/1Bb1p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 4';
+
+  const nonBest = classifyFixture({
     parentPvs: [
-      { moves: ['e4f6'], cp: 20 },
-      { moves: ['g1f1'], cp: 0 }
+      { moves: ['c2c3'], cp: 43 },
+      { moves: ['e1h1'], cp: 33 },
+      { moves: ['f3e5'], cp: 7 }
     ],
-    playedMove: 'e4f6',
-    childScore: { cp: 20 },
-    parentFen: fen,
-    childFen,
-    parentPly: 0
+    playedMove: 'f3e5',
+    childScore: { cp: 8 },
+    parentFen: nonBestFen,
+    childFen: childFenFor(nonBestFen, 'f3e5'),
+    parentPly: 6
   });
 
-  assert.notEqual(belowGap.classification, 'brilliant');
-  assert.equal(belowGap.classification, 'best');
-  assert.equal(atGap.classification, 'brilliant');
+  assert.equal(closeGap.classification, 'brilliant');
+  assert.equal(nonBest.classification, 'brilliant');
 });
 
-test('brilliant rejects an offer that lacks material-sacrifice corroboration', () => {
+test('brilliant recognises a poisoned bishop offer in a winning endgame', () => {
+  const fen =
+    '4r1k1/1p3ppp/p7/8/4B3/8/PP3PPP/4R1K1 w - - 0 1';
+
+  const result = classifyFixture({
+    parentPvs: [
+      { moves: ['e1d1'], cp: 300 },
+      { moves: ['h2h3'], cp: 290 }
+    ],
+    playedMove: 'e1d1',
+    childScore: { cp: 300 },
+    parentFen: fen,
+    childFen: childFenFor(fen, 'e1d1'),
+    parentPly: 0
+  });
+
+  assert.equal(result.classification, 'brilliant');
+});
+
+test('brilliant relies on the piece-offer check without a separate material search', () => {
   const fen =
     '3r1rk1/1pp1qpp1/p1n2n1p/4pb2/2P5/3PB2P/P1PQBPPN/3RR1K1 b - - 4 15';
   const result = classifyFixture({
@@ -843,8 +864,7 @@ test('brilliant rejects an offer that lacks material-sacrifice corroboration', (
     parentPly: 29
   });
 
-  assert.notEqual(result.classification, 'brilliant');
-  assert.equal(result.classification, 'best');
+  assert.equal(result.classification, 'brilliant');
 });
 
 test('brilliant accepts exactly 0.50 pawn loss and rejects above it', () => {
@@ -867,7 +887,7 @@ test('brilliant accepts exactly 0.50 pawn loss and rejects above it', () => {
   assert.notEqual(aboveThreshold.classification, 'brilliant');
 });
 
-test('brilliant rejects non-mating positions already completely winning before the move', () => {
+test('brilliant allows sacrifices even when already completely winning', () => {
   const fen = '6k1/6p1/8/8/4N3/8/8/6K1 w - - 0 1';
 
   const atCutoff = classifyBrilliantFixture({
@@ -885,7 +905,7 @@ test('brilliant rejects non-mating positions already completely winning before t
   });
 
   assert.equal(atCutoff.classification, 'brilliant');
-  assert.notEqual(atFivePawns.classification, 'brilliant');
+  assert.equal(atFivePawns.classification, 'brilliant');
 });
 
 test('brilliant accepts mating queen sacrifices that preserve forced mate', () => {

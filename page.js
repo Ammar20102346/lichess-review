@@ -18,7 +18,6 @@
 
   const BRILLIANT_MAX_LOSS_PAWNS = 0.50;
   const BRILLIANT_MIN_PLAYED_SCORE_PAWNS = -1.00;
-  const BRILLIANT_MAX_BEST_SCORE_PAWNS = 5.00;
 
   const MISS_MIN_BEST_SCORE_PAWNS = 3.00;
   const MISS_MAX_PLAYED_SCORE_PAWNS = 1.00;
@@ -401,13 +400,7 @@
     k: 0
   };
 
-  const NAIVE_MATERIAL_CACHE_LIMIT = 512;
-  const naiveMaterialCache = new Map();
-
-  const BRILLIANT_MAX_WIN_CHANCE_LOSS = 0.10;
-  const BRILLIANT_ROUTINE_WIN_CP = 600;
   const BRILLIANT_MIN_MATERIAL_LOSS_CP = 100;
-  const BRILLIANT_MIN_BEST_GAP_PAWNS = 0.20;
 
   function pieceMaterialCp(piece) {
     if (!piece) return 0;
@@ -678,281 +671,32 @@
     }
   }
 
-  function qsearchMaterialCp(
-    board,
-    alpha,
-    beta
-  ) {
-    const stand = boardMaterialCp(board);
-
-    if (stand >= beta) return beta;
-
-    alpha = Math.max(alpha, stand);
-
-    const moves = rawLegalMoves(board);
-    const captures = [];
-
-    for (const move of moves) {
-      const value = capturedValueCp(board, move);
-
-      if (value > 0) {
-        captures.push({ move, value });
-      }
-    }
-
-    captures.sort((a, b) => b.value - a.value);
-
-    for (const entry of captures) {
-      if (!applyRawMove(board, entry.move)) {
-        continue;
-      }
-
-      let score;
-
-      try {
-        score = -qsearchMaterialCp(
-          board,
-          -beta,
-          -alpha
-        );
-      } catch {
-        score = alpha;
-      }
-
-      undoRawMove(board);
-
-      if (score >= beta) return beta;
-
-      if (score > alpha) alpha = score;
-    }
-
-    return alpha;
-  }
-
-  function naiveMaterial(fen) {
-    if (!fen) return 0;
-
-    if (naiveMaterialCache.has(fen)) {
-      return naiveMaterialCache.get(fen);
-    }
-
-    let result = 0;
-
-    try {
-      const Chess = globalThis.LGRChess;
-
-      if (typeof Chess !== 'function') {
-        return 0;
-      }
-
-      const board = new Chess(fen);
-      const moves = rawLegalMoves(board);
-
-      if (!moves.length) {
-        result = board.isCheck()
-          ? -10000
-          : 0;
-      } else {
-        let best = -10000;
-
-        for (const move of moves) {
-          if (!applyRawMove(board, move)) {
-            continue;
-          }
-
-          let value;
-
-          try {
-            value = -qsearchMaterialCp(
-              board,
-              -10000,
-              10000
-            );
-          } catch {
-            value = 0;
-          }
-
-          undoRawMove(board);
-
-          if (value > best) {
-            best = value;
-          }
-        }
-
-        result = best || 0;
-      }
-    } catch {
-      result = 0;
-    }
-
-    if (
-      naiveMaterialCache.size >=
-      NAIVE_MATERIAL_CACHE_LIMIT
-    ) {
-      const firstKey =
-        naiveMaterialCache
-          .keys()
-          .next().value;
-
-      naiveMaterialCache.delete(firstKey);
-    }
-
-    naiveMaterialCache.set(fen, result);
-    return result;
-  }
-
-  function isMaterialSacrifice(
-    beforeFen,
-    afterFen
-  ) {
-    try {
-      const Chess = globalThis.LGRChess;
-
-      if (typeof Chess !== 'function') {
-        return false;
-      }
-
-      const afterBoard = new Chess(afterFen);
-
-      if (
-        afterBoard.isCheckmate() ||
-        afterBoard.isStalemate() ||
-        afterBoard.isInsufficientMaterial()
-      ) {
-        return false;
-      }
-
-      return (
-        naiveMaterial(beforeFen) >
-        -naiveMaterial(afterFen) + 100
-      );
-    } catch {
-      return false;
-    }
-  }
-
-  function normalizedCp(score) {
-    if (!score) return null;
-
-    if (score.type === 'mate') {
-      return score.value > 0
-        ? 1000
-        : -1000;
-    }
-
-    return Math.max(
-      -1000,
-      Math.min(1000, score.value)
-    );
-  }
-
-  function square88(square) {
-    if (
-      typeof square !== 'string' ||
-      square.length < 2
-    ) {
-      return -1;
-    }
-
-    const file =
-      square.charCodeAt(0) - 97;
-    const rank = Number(square[1]);
-
-    if (
-      file < 0 || file > 7 ||
-      rank < 1 || rank > 8
-    ) {
-      return -1;
-    }
-
-    return (8 - rank) * 16 + file;
-  }
-
-  function applyUciToBoard(board, uci) {
-    if (
-      !board ||
-      typeof uci !== 'string' ||
-      uci.length < 4
-    ) {
-      return false;
-    }
-
-    try {
-      const from = square88(uci.slice(0, 2));
-      const to = square88(uci.slice(2, 4));
-      const promotion =
-        uci.length > 4
-          ? uci[4].toLowerCase()
-          : undefined;
-
-      for (const move of rawLegalMoves(board)) {
-        if (
-          move.from !== from ||
-          move.to !== to
-        ) {
-          continue;
-        }
-
-        if (
-          promotion &&
-          move.promotion !== promotion
-        ) {
-          continue;
-        }
-
-        board._makeMove(move);
-        return true;
-      }
-    } catch {
-      /* ignore invalid UCI */
-    }
-
-    return false;
-  }
-
   function isBrilliant(
     parentEval,
     ev,
     parent,
     node,
-    playedMove,
     loss,
-    bestScore,
-    playedScore,
-    childScore,
-    secondScore
+    childScore
   ) {
     try {
       /*
        * ================================================
-       * BRILLIANT - CHESS.COM-INSPIRED OFFER HEURISTIC
+       * BRILLIANT - SIMPLE SACRIFICE HEURISTIC
        * ================================================
        *
-       * 1. Engine quality:
+       * 1. Move quality:
        *    - raw pawn loss <= 0.50
-       *    - child win-chance loss <= 5 points (0.10 raw)
        *    - resulting score >= -1.00 pawns
-       *    - best score < +5.00 unless a forced mate is
-       *      preserved
-       *    - move is clearly best unless it gives mate
-       *      (best-minus-second >= 0.20 pawns)
+       *      (a forced mate against the player fails)
        *
        * 2. Sacrifice:
        *    - after the move the opponent has a legal
-       *      capture of a non-pawn/piece where the static
-       *      exchange gain exceeds the mover's immediate
-       *      material gain by at least one pawn. The
-       *      offered piece may be different from the moved
-       *      piece.
-       *
-       * 3. Safe-alternative veto:
-       *    - no other evaluated root at least +6.00 that
-       *      lacks such a piece offer.
-       *
-       * 4. Corroboration:
-       *    - the broader capture material check says the
-       *      mover gave up material, or the resulting
-       *      position is a forced mate for the mover.
+       *      capture of a non-pawn, non-king piece where
+       *      the static exchange gain exceeds the mover's
+       *      immediate material gain by at least one pawn.
+       *      The offered piece may be different from the
+       *      moved piece.
        */
       if (
         !Number.isFinite(loss) ||
@@ -961,93 +705,17 @@
         return false;
       }
 
-      if (!bestScore || !childScore) {
+      if (!childScore) {
         return false;
       }
 
-      const bestNumeric =
-        numericScore(bestScore);
       const childNumeric =
         numericScore(childScore);
 
       if (
-        bestNumeric === null ||
-        childNumeric === null
-      ) {
-        return false;
-      }
-
-      if (
+        childNumeric === null ||
         childNumeric <
-        BRILLIANT_MIN_PLAYED_SCORE_PAWNS * 100
-      ) {
-        return false;
-      }
-
-      const bestWinning =
-        winningChances(bestScore);
-      const childWinning =
-        winningChances(childScore);
-
-      if (
-        bestWinning === null ||
-        childWinning === null
-      ) {
-        return false;
-      }
-
-      const childWinChanceLoss =
-        Math.max(
-          0,
-          bestWinning - childWinning
-        );
-
-      if (
-        childWinChanceLoss >
-        BRILLIANT_MAX_WIN_CHANCE_LOSS +
-          WINNING_CHANCE_EPSILON
-      ) {
-        return false;
-      }
-
-      const winningMateAfter =
-        childScore.type === 'mate' &&
-        childScore.value > 0;
-      const preservesForcedMate =
-        bestScore.type === 'mate' &&
-        bestScore.value > 0 &&
-        winningMateAfter;
-
-      if (
-        bestNumeric >=
-          BRILLIANT_MAX_BEST_SCORE_PAWNS * 100 &&
-        !preservesForcedMate
-      ) {
-        return false;
-      }
-
-      if (!winningMateAfter) {
-        const secondNumeric =
-          numericScore(secondScore);
-        const gap =
-          secondNumeric === null
-            ? Infinity
-            : (bestNumeric - secondNumeric) /
-              100;
-
-        if (
-          gap <
-          BRILLIANT_MIN_BEST_GAP_PAWNS
-        ) {
-          return false;
-        }
-      }
-
-      const Chess =
-        globalThis.LGRChess;
-
-      if (
-        typeof Chess !== 'function'
+          BRILLIANT_MIN_PLAYED_SCORE_PAWNS * 100
       ) {
         return false;
       }
@@ -1062,114 +730,14 @@
         ev?.fen ??
         null;
 
-      if (
-        !parentFen ||
-        !childFen
-      ) {
+      if (!parentFen || !childFen) {
         return false;
       }
 
-      let before;
-      let after;
-
-      try {
-        before = new Chess(parentFen);
-        after = new Chess(childFen);
-      } catch {
-        return false;
-      }
-
-      if (
-        !hasPieceOfferBoards(
-          before,
-          after
-        )
-      ) {
-        return false;
-      }
-
-      /*
-       * Safe-alternative veto: if another evaluated root
-       * is already clearly winning (+6.00) but does not
-       * contain a piece offer, do not award Brilliant.
-       */
-      const pvs =
-        Array.isArray(parentEval?.pvs)
-          ? parentEval.pvs
-          : [];
-      const moverIsWhite =
-        before.turn() === 'w';
-
-      for (const pv of pvs) {
-        const altUci =
-          pv?.moves?.[0];
-
-        if (
-          !altUci ||
-          altUci === playedMove
-        ) {
-          continue;
-        }
-
-        const altScore =
-          scoreForMover(
-            parseScore(pv),
-            moverIsWhite
-          );
-        const altNorm =
-          normalizedCp(altScore);
-
-        if (
-          altNorm === null ||
-          altNorm <
-            BRILLIANT_ROUTINE_WIN_CP
-        ) {
-          continue;
-        }
-
-        let altAfter;
-
-        try {
-          altAfter = new Chess(parentFen);
-        } catch {
-          continue;
-        }
-
-        if (
-          !applyUciToBoard(
-            altAfter,
-            altUci
-          )
-        ) {
-          continue;
-        }
-
-        if (
-          !hasPieceOfferBoards(
-            before,
-            altAfter
-          )
-        ) {
-          return false;
-        }
-      }
-
-      /*
-       * Corroboration guard: the broader capture-only
-       * material check must agree, or the resulting
-       * position must be a forced mate for the mover.
-       */
-      if (
-        !winningMateAfter &&
-        !isMaterialSacrifice(
-          parentFen,
-          childFen
-        )
-      ) {
-        return false;
-      }
-
-      return true;
+      return hasPieceOfferFens(
+        parentFen,
+        childFen
+      );
     } catch {
       return false;
     }
@@ -1433,12 +1001,8 @@
           ev,
           parent,
           node,
-          playedMove,
           loss,
-          bestScore,
-          playedScore,
-          childScore,
-          secondScore
+          childScore
         )
       ) {
         return {

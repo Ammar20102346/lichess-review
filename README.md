@@ -90,20 +90,12 @@ If MultiPV has no second line, the move remains Best. Brilliant takes priority o
 
 ### Brilliant heuristic
 
-The Brilliant rule follows a Chess.com/Mute-inspired piece-offer model. It is deliberately heuristic, not a claim to reproduce Chess.com's private, rating-dependent algorithm. A move qualifies when all of these hold:
+The Brilliant rule is intentionally simple: a good move that leaves a real piece sacrifice. A move qualifies when both of these hold:
 
-1. Raw engine loss is at most `0.50` pawns.
-2. The child-position winning-chance loss is at most `0.10` raw (`5` points on the 0-100 winning-chances scale).
-3. The resulting position is not bad: child score `>= -1.00` pawns.
-4. The position was not already completely winning: best score `< +5.00` pawns. A mating sacrifice that preserves a forced mate is exempt.
-5. The move is clearly best unless it gives mate: best-minus-second gap `>= 0.20` pawns. If there is no second PV, the gap check passes.
-6. After the move, the opponent has at least one legal capture of one of the mover's non-pawn, non-king pieces such that the static exchange gain on that square exceeds the mover's immediate material gain (capture plus promotion) by at least one pawn. Material values are pawn `90`, knight/bishop `300`, rook `500`, queen `1000`. The offered piece may be different from the moved piece, so pawn and quiet moves can qualify when they leave another piece offered.
-7. No other evaluated root at or above `+6.00` pawns lacks such a piece offer (safe-alternative veto).
-8. Corroboration guard: either the capture-only material search agrees that material was given up (`M(before) > -M(after) + 100`), or the resulting position is a forced win by mate for the mover.
+1. **Move quality:** raw engine loss is at most `0.50` pawns and the resulting position is not worse than `-1.00` pawns (a forced mate against the player fails). Close top-engine alternatives and near-best moves are allowed; the move does not have to be uniquely best, and sacrifices in already-winning positions are allowed.
+2. **Sacrifice:** after the move the opponent has at least one legal capture of one of the mover's non-pawn, non-king pieces such that the static exchange gain on that square exceeds the mover's immediate material gain (capture plus promotion) by at least one pawn. Material values are pawn `90`, knight/bishop `300`, rook `500`, queen `1000`. The offered piece may be different from the moved piece, so pawn moves and quiet moves can qualify when they leave another piece offered.
 
-This mirrors the public Mute v3 / En Croissant-inspired structure referenced by recent Chess.com research: a legal piece offer, engine-quality gates, a safe-alternative veto, and a broader material/mate guard. It is stricter than simply asking whether a piece is attacked, which prevents ordinary exchanges and attacked pieces from becoming false Brilliants.
-
-Validation against a 100-move Chess.com Brilliant benchmark and 10,456 labeled Chess.com moves from `open-brilly-finder` showed the intended precision-first tradeoff: the rule improves both detection and false positives over the previous narrow rule while remaining conservative. Thresholds are named constants near the top of `page.js` for calibration against real games.
+The exchange search honors legal replies and recaptures, so protected sacrifices with a net material loss count, pinned attackers that cannot legally capture do not count, and ordinary equal exchanges are rejected. This is a heuristic, not a claim to reproduce Chess.com's private, rating-dependent algorithm. Thresholds are named constants near the top of `page.js`.
 
 ### Miss heuristic
 

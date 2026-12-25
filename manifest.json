@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Lichess Game Review",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "description": "Chess.com-style move review using Lichess engine evaluations.",
   "browser_specific_settings": {
     "gecko": {
