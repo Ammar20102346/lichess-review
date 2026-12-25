@@ -1,9 +1,29 @@
+.lgr-square-highlight {
+  position: absolute !important;
+  z-index: 1 !important;
+
+  width: var(--lgr-square-size, 12.5%) !important;
+  height: var(--lgr-square-size, 12.5%) !important;
+
+  background-color: var(--lgr-highlight-color, transparent) !important;
+  opacity: 0.35 !important;
+
+  box-sizing: border-box !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+
+  pointer-events: none !important;
+  user-select: none !important;
+}
+
 .lgr-move-badge {
   position: absolute !important;
   z-index: 2147483647 !important;
 
-  width: 60px !important;
-  height: 60px !important;
+  width: var(--lgr-badge-size, 32px) !important;
+  height: var(--lgr-badge-size, 32px) !important;
 
   display: block !important;
   object-fit: contain !important;

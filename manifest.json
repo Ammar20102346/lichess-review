@@ -1,13 +1,19 @@
 {
   "manifest_version": 3,
   "name": "Lichess Game Review",
-  "version": "0.2.0",
+  "version": "0.2.8",
   "description": "Chess.com-style move review using Lichess engine evaluations.",
   "browser_specific_settings": {
     "gecko": {
-      "id": "lichess-review@local"
+      "id": "lichess-review@local",
+      "data_collection_permissions": {
+        "required": ["none"]
+      }
     }
   },
+  "host_permissions": [
+    "https://lichess.org/*"
+  ],
   "content_scripts": [
     {
       "matches": [

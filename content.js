@@ -18,32 +18,289 @@
     miss: 'assets/chesscom/miss.png'
   };
 
-  let currentKey = null;
+  /*
+   * Centralized destination-square tint colors. Each color
+   * matches the dominant color of the corresponding icon.
+   */
+  const CLASSIFICATION_COLORS = {
+    brilliant: '#26c2a3',
+    great: '#749bbf',
+    best: '#81b64c',
+    excellent: '#81b64c',
+    good: '#77915f',
+    book: '#d5a47d',
+    inaccuracy: '#f7c631',
+    mistake: '#ffa459',
+    blunder: '#fa412d',
+    miss: '#ff7769'
+  };
 
-  function removeBadge() {
-    document
-      .querySelectorAll('.lgr-move-badge')
-      .forEach(el => el.remove());
+  /*
+   * Badge occupies 44% of the square, sits near its top-right
+   * corner, and stays close to the piece without covering its center.
+   * A negative inset pulls it slightly outward toward the corner.
+   */
+  const BADGE_RATIO = 0.44;
+  const INSET_RATIO = -0.1;
 
-    currentKey = null;
-  }
+  let lastBadge = null;
+  let renderedKey = null;
+  let currentBadge = null;
+  let currentHighlight = null;
+
+  let trackedBoard = null;
+  let trackedWrap = null;
+  let renderScheduled = false;
+
+  let bodyObserver = null;
+  let bodyObserved = false;
+  let wrapObserver = null;
+
+  const boardResizeObserver =
+    typeof ResizeObserver === 'function'
+      ? new ResizeObserver(scheduleRender)
+      : null;
+
+  window.addEventListener(
+    'resize',
+    scheduleRender
+  );
 
   function getBoard() {
-    return document.querySelector('cg-board');
+    return (
+      document.querySelector(
+        '.analyse__board cg-board'
+      ) ||
+      document.querySelector(
+        'main.analyse cg-board'
+      ) ||
+      document.querySelector('cg-board')
+    );
+  }
+
+  function findWrap(board) {
+    if (!board) {
+      return null;
+    }
+
+    return (
+      board.closest?.('.cg-wrap') ??
+      null
+    );
+  }
+
+  function removeElements(selector) {
+    const nodes =
+      document.querySelectorAll(selector);
+
+    if (!nodes) {
+      return;
+    }
+
+    nodes.forEach(el => el.remove());
+  }
+
+  function removeBadgeDom() {
+    removeElements('.lgr-move-badge');
+    removeElements('.lgr-square-highlight');
+
+    if (
+      currentBadge &&
+      typeof currentBadge.remove === 'function'
+    ) {
+      currentBadge.remove();
+    }
+
+    if (
+      currentHighlight &&
+      typeof currentHighlight.remove === 'function'
+    ) {
+      currentHighlight.remove();
+    }
+
+    currentBadge = null;
+    currentHighlight = null;
+  }
+
+  function removeBadge(clearLast = true) {
+    removeBadgeDom();
+    renderedKey = null;
+
+    if (clearLast) {
+      lastBadge = null;
+      stopTracking();
+    }
+  }
+
+  function observeBody() {
+    if (!bodyObserver) {
+      bodyObserver =
+        new MutationObserver(
+          onBodyMutations
+        );
+    }
+
+    if (
+      !bodyObserved &&
+      document.body
+    ) {
+      bodyObserver.observe(
+        document.body,
+        {
+          childList: true,
+          subtree: true
+        }
+      );
+      bodyObserved = true;
+    }
+  }
+
+  function stopTracking() {
+    if (boardResizeObserver) {
+      if (trackedBoard) {
+        boardResizeObserver.unobserve(
+          trackedBoard
+        );
+      }
+
+      if (trackedWrap) {
+        boardResizeObserver.unobserve(
+          trackedWrap
+        );
+      }
+    }
+
+    trackedBoard = null;
+    trackedWrap = null;
+
+    if (wrapObserver) {
+      wrapObserver.disconnect();
+    }
+
+    if (bodyObserver) {
+      bodyObserver.disconnect();
+    }
+
+    bodyObserved = false;
+  }
+
+  function detachTrackedElements() {
+    if (boardResizeObserver) {
+      if (trackedBoard) {
+        boardResizeObserver.unobserve(
+          trackedBoard
+        );
+      }
+
+      if (trackedWrap) {
+        boardResizeObserver.unobserve(
+          trackedWrap
+        );
+      }
+    }
+
+    trackedBoard = null;
+    trackedWrap = null;
+
+    if (wrapObserver) {
+      wrapObserver.disconnect();
+    }
+  }
+
+  function onBodyMutations() {
+    if (!lastBadge) {
+      return;
+    }
+
+    const board = getBoard();
+
+    if (
+      !board ||
+      board !== trackedBoard ||
+      !board.isConnected
+    ) {
+      scheduleRender();
+    }
+  }
+
+  function ensureTracking(board) {
+    const wrap = findWrap(board);
+
+    if (board !== trackedBoard) {
+      if (
+        trackedBoard &&
+        boardResizeObserver
+      ) {
+        boardResizeObserver.unobserve(
+          trackedBoard
+        );
+      }
+
+      trackedBoard = board;
+
+      if (
+        board &&
+        boardResizeObserver
+      ) {
+        boardResizeObserver.observe(
+          board
+        );
+      }
+    }
+
+    if (wrap !== trackedWrap) {
+      if (trackedWrap) {
+        if (boardResizeObserver) {
+          boardResizeObserver.unobserve(
+            trackedWrap
+          );
+        }
+
+        if (wrapObserver) {
+          wrapObserver.disconnect();
+        }
+      }
+
+      trackedWrap = wrap;
+
+      if (wrap) {
+        if (boardResizeObserver) {
+          boardResizeObserver.observe(
+            wrap
+          );
+        }
+
+        if (!wrapObserver) {
+          wrapObserver =
+            new MutationObserver(
+              scheduleRender
+            );
+        }
+
+        wrapObserver.observe(wrap, {
+          attributes: true,
+          attributeFilter: ['class']
+        });
+      }
+    }
   }
 
   function positionForSquare(
     board,
-    square,
+    uci,
     orientation
   ) {
-    if (!square || square.length !== 2) {
+    if (
+      !board ||
+      typeof uci !== 'string' ||
+      uci.length < 4
+    ) {
       return null;
     }
 
+    const square = uci.slice(2, 4);
     const file =
       square.charCodeAt(0) - 97;
-
     const rank =
       Number(square[1]) - 1;
 
@@ -58,6 +315,14 @@
 
     const rect =
       board.getBoundingClientRect();
+
+    if (
+      !rect ||
+      !(rect.width > 0) ||
+      !(rect.height > 0)
+    ) {
+      return null;
+    }
 
     const size =
       Math.min(
@@ -75,33 +340,99 @@
         ? rank
         : 7 - rank;
 
+    const squareLeft = col * size;
+    const squareTop = row * size;
+    const badgeSize = size * BADGE_RATIO;
+    const inset = size * INSET_RATIO;
+
     return {
-      x: col * size,
-      y: row * size,
-      size
+      size,
+      square: {
+        size,
+        left: squareLeft,
+        top: squareTop
+      },
+      badge: {
+        size: badgeSize,
+        left:
+          squareLeft +
+          size -
+          badgeSize -
+          inset,
+        top: squareTop + inset
+      }
     };
   }
 
-  function showBadge(
-    classification,
-    uci,
-    orientation
-  ) {
-    removeBadge();
+  function getOrientation(wrap, fallback) {
+    if (wrap?.classList) {
+      if (
+        wrap.classList.contains(
+          'orientation-black'
+        )
+      ) {
+        return 'black';
+      }
 
-    const board = getBoard();
+      if (
+        wrap.classList.contains(
+          'orientation-white'
+        )
+      ) {
+        return 'white';
+      }
+    }
 
-    if (!board || !uci) {
+    return fallback === 'black'
+      ? 'black'
+      : 'white';
+  }
+
+  function badgeKey(data) {
+    return `${data.uci}:${data.classification}:${data.orientation}`;
+  }
+
+  function renderBadge(data) {
+    removeBadgeDom();
+    renderedKey = null;
+
+    if (!data || !data.uci) {
       return;
     }
 
-    const destination =
-      uci.slice(2, 4);
+    const icon =
+      ICONS[data.classification];
+
+    const color =
+      CLASSIFICATION_COLORS[
+        data.classification
+      ];
+
+    if (!icon || !color) {
+      return;
+    }
+
+    observeBody();
+
+    const board = getBoard();
+
+    if (!board) {
+      detachTrackedElements();
+      return;
+    }
+
+    ensureTracking(board);
+
+    const orientation =
+      getOrientation(
+        trackedWrap,
+        data.orientation
+      );
 
     const pos =
       positionForSquare(
         board,
-        destination,
+        data.uci,
         orientation
       );
 
@@ -109,12 +440,83 @@
       return;
     }
 
-    const icon =
-      ICONS[classification];
+    const highlight =
+      document.createElement('div');
 
-    if (!icon) {
-      return;
+    highlight.className =
+      'lgr-square-highlight';
+
+    if (highlight.style) {
+      if (
+        typeof highlight.style.setProperty ===
+        'function'
+      ) {
+        highlight.style.setProperty(
+          '--lgr-square-size',
+          `${pos.square.size}px`
+        );
+        highlight.style.setProperty(
+          '--lgr-highlight-color',
+          color
+        );
+        highlight.style.setProperty(
+          'background-color',
+          color
+        );
+        highlight.style.setProperty(
+          'opacity',
+          '0.35'
+        );
+        highlight.style.setProperty(
+          'pointer-events',
+          'none'
+        );
+        highlight.style.setProperty(
+          'position',
+          'absolute'
+        );
+        highlight.style.setProperty(
+          'z-index',
+          '1'
+        );
+        highlight.style.setProperty(
+          'width',
+          `${pos.square.size}px`
+        );
+        highlight.style.setProperty(
+          'height',
+          `${pos.square.size}px`
+        );
+        highlight.style.setProperty(
+          'left',
+          `${pos.square.left}px`
+        );
+        highlight.style.setProperty(
+          'top',
+          `${pos.square.top}px`
+        );
+      }
+
+      highlight.style.position =
+        'absolute';
+      highlight.style.zIndex = '1';
+      highlight.style.backgroundColor =
+        color;
+      highlight.style.width =
+        `${pos.square.size}px`;
+      highlight.style.height =
+        `${pos.square.size}px`;
+      highlight.style.left =
+        `${pos.square.left}px`;
+      highlight.style.top =
+        `${pos.square.top}px`;
+      highlight.style.opacity = '0.35';
+      highlight.style.pointerEvents =
+        'none';
     }
+
+    board.appendChild(highlight);
+    currentHighlight = highlight;
 
     const img =
       document.createElement('img');
@@ -126,23 +528,58 @@
       api.runtime.getURL(icon);
 
     img.alt =
-      classification;
+      data.classification;
 
     img.title =
-      classification;
+      data.classification;
 
     img.draggable = false;
 
-    img.style.left =
-      `${pos.x + pos.size - 40}px`;
+    if (img.style) {
+      if (
+        typeof img.style.setProperty ===
+        'function'
+      ) {
+        img.style.setProperty(
+          '--lgr-badge-size',
+          `${pos.badge.size}px`
+        );
+      }
 
-    img.style.top =
-      `${pos.y - 3}px`;
+      img.style.left =
+        `${pos.badge.left}px`;
+
+      img.style.top =
+        `${pos.badge.top}px`;
+    }
 
     board.appendChild(img);
 
-    currentKey =
-      `${uci}:${classification}`;
+    currentBadge = img;
+    renderedKey = badgeKey(data);
+  }
+
+  function scheduleRender() {
+    if (renderScheduled) {
+      return;
+    }
+
+    renderScheduled = true;
+
+    requestAnimationFrame(() => {
+      renderScheduled = false;
+
+      if (!lastBadge) {
+        return;
+      }
+
+      renderBadge(lastBadge);
+    });
+  }
+
+  function showBadge(data) {
+    lastBadge = data;
+    renderBadge(lastBadge);
   }
 
   window.addEventListener(
@@ -181,18 +618,38 @@
         return;
       }
 
-      const key =
-        `${data.uci}:${data.classification}`;
+      const next = {
+        classification:
+          data.classification,
+        uci: data.uci,
+        orientation:
+          data.orientation === 'black'
+            ? 'black'
+            : 'white'
+      };
 
-      if (key === currentKey) {
+      const key =
+        badgeKey(next);
+
+      const board = getBoard();
+
+      if (
+        key === renderedKey &&
+        currentBadge &&
+        currentBadge.isConnected &&
+        currentBadge.parentElement ===
+          board &&
+        currentHighlight &&
+        currentHighlight.isConnected &&
+        currentHighlight.parentElement ===
+          board
+      ) {
+        lastBadge = next;
+        observeBody();
         return;
       }
 
-      showBadge(
-        data.classification,
-        data.uci,
-        data.orientation
-      );
+      showBadge(next);
     }
   );
 })();
