@@ -133,7 +133,7 @@ For the destination square of the played move, `content.js` renders a separate n
 - Run the test suite with `node --test tests/page.test.js tests/content.test.js`.
 - `chess-lib.js` is a bundled browser build of `chess.js` 1.4.0; the license notice is included in the bundle.
 - The opening-name dataset in `openings/` documents its CC0 dedication in `openings/README.md`.
-- Check the redistribution rights for the images in `assets/chesscom/` before publishing this repository publicly.
+- The images in `assets/chesscom/` originate from the original project; check their redistribution rights before reusing them elsewhere.
 - The extension hooks into Lichess's frontend analysis controller. Lichess can change these internal APIs without notice, so compatibility needs to be retested when Lichess updates its frontend.
 
 ### Reference behavior
