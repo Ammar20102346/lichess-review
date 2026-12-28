@@ -1,5 +1,9 @@
 # Lichess Game Review
 
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/Ammar20102346/lichess-review?label=release)](https://github.com/Ammar20102346/lichess-review/releases)
+[![Manifest V3](https://img.shields.io/badge/manifest-v3-blue)](manifest.json)
+
 A browser extension prototype that adds move-review badges and destination-square highlights to Lichess analysis boards. It reads Lichess engine evaluations and applies the classification rules implemented in `page.js`.
 
 > This is an independent, experimental project. It is not affiliated with or endorsed by Lichess or Chess.com. Its move labels are custom heuristics, not an official implementation of either site's review system.
@@ -141,3 +145,14 @@ For the destination square of the played move, `content.js` renders a separate n
 - [Lichess `Advice.scala`](https://github.com/lichess-org/lila/blob/master/modules/tree/src/main/Advice.scala)
 - [Lichess `winningChances.ts`](https://github.com/lichess-org/lila/blob/master/ui/lib/src/ceval/winningChances.ts)
 - [Chess.com move-classification documentation](https://support.chess.com/en/articles/8572705-how-are-moves-classified-what-is-a-blunder-or-brilliant-etc)
+
+## License
+
+MIT — see [`LICENSE`](LICENSE). The badge images under `assets/chesscom/` originate from the original project; see the redistribution note above before reusing them elsewhere.
+
+## Related projects
+
+- **[Aster Shell](https://github.com/Ammar20102346/aster-shell)** — Rust + GTK4 Wayland desktop shell for Hyprland.
+- **[clipvault](https://github.com/Ammar20102346/clipvault)** — Wayland clipboard history manager in Rust.
+- **[GRUB Carousel](https://github.com/Ammar20102346/grub-carousel)** — turns HTML pages and images into a graphical GRUB UEFI boot menu.
+- **[n](https://github.com/Ammar20102346/n-notes)** — terminal notes and tasks with SQLite FTS5 search and static HTML export.
